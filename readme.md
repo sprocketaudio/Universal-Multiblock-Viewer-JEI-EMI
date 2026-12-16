@@ -1,5 +1,7 @@
 # Universal Multiblock Viewer (JEI/EMI)
 
+For Minecraft 26.1.2, see the [NeoForge build and guide packs](mc26/README.md). The root Gradle project targets 1.21.1.
+
 **Interactive 3D building guides for Minecraft multiblocks, powered by JSON.**
 
 Universal Multiblock Viewer lets players explore multiblock structures directly in JEI and EMI. Rotate, pan, zoom, inspect layers, check materials, and see valid block alternatives without leaving the recipe viewer.
@@ -98,4 +100,4 @@ See the [JSON Authoring Guide](JSON%20Authoring.md) for the complete format, exa
 
 Potential future additions include more companion guide packs, additional creator tools, and compatibility with additional structure-definition formats where practical.
 
-**Minecraft 1.21.1 | NeoForge | JEI / EMI**
+**Minecraft 1.21.1 and 26.1.2 | NeoForge | JEI / EMI**

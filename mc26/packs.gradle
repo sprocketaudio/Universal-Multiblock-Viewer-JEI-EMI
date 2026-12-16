@@ -1,0 +1,62 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+def targets = ['forbidden-arcanus': '2.8.0', neovitae: '1.1.54', occultism: '1.266.3']
+targets.each { name, target ->
+    def source = file("../release/resource-pack-sources/umv-$name-guides")
+    def output = layout.buildDirectory.dir("guides/$name")
+    def prepare = tasks.register("prepare-$name-guides") {
+        inputs.dir(source)
+        inputs.property('target', target)
+        outputs.dir(output)
+        doLast {
+            def root = output.get().asFile
+            project.delete(root)
+            root.mkdirs()
+            def json = new JsonSlurper()
+            def metadata = [pack: [min_format: [84, 0], max_format: [84, 0],
+                description: "Universal Multiblock Viewer guides for $name $target"]]
+            new File(root, 'pack.mcmeta').setText(JsonOutput.toJson(metadata), 'UTF-8')
+            fileTree(source).matching { include 'assets/**/*.json' }.each { input ->
+                // No matching ritual_layout in NeoVitae 1.1.54.
+                if (name == 'neovitae' && input.name == 'ritual_crafting.json') return
+                def guide = json.parse(input, 'UTF-8')
+                if (guide.id == 'umv_fa:hephaestus_forge') {
+                    // Tiers are properties of one registered item.
+                    guide.lookups.U = ['minecraft:smithing_table', 'forbidden_arcanus:hephaestus_forge']
+                    guide.lookups.R = ['forbidden_arcanus:hephaestus_forge']
+                }
+                if (name == 'occultism') {
+                    guide.variants.each { variant ->
+                        variant.palette.values().each { cell ->
+                            if (cell.default == 'occultism:chalk_glyph_gold') cell.default = 'occultism:chalk_glyph_yellow'
+                            cell.any_of?.each { option ->
+                                if (option.block == 'occultism:chalk_glyph_gold') {
+                                    option.block = 'occultism:chalk_glyph_yellow'
+                                    option.material.item = 'occultism:chalk_yellow'
+                                }
+                                if (option.tag == 'c:lightning_rods') option.tag = 'minecraft:lightning_rods'
+                            }
+                        }
+                    }
+                }
+                guide.provenance.remove('tested_version')
+                guide.provenance.notes = "Adapted for $target on Minecraft 26.1.2. In-game verification pending."
+                def dest = new File(root, source.toPath().relativize(input.toPath()).toString())
+                dest.parentFile.mkdirs()
+                dest.setText(JsonOutput.prettyPrint(JsonOutput.toJson(guide)), 'UTF-8')
+            }
+        }
+    }
+    def pack = tasks.register("pack-$name-guides", Zip) {
+        from(prepare)
+        archiveFileName = "umv-$name-guides-$target-mc26.1.2.zip"
+        destinationDirectory = layout.buildDirectory.dir('resourcepacks')
+    }
+    assemble.dependsOn(pack)
+    test {
+        dependsOn(pack)
+        inputs.file(pack.flatMap { it.archiveFile })
+        systemProperty "umv.pack.$name", pack.get().archiveFile.get().asFile.absolutePath
+    }
+}

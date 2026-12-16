@@ -1,0 +1,89 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+group = 'net.sprocketgames.universalmultiblockviewer'
+version = '0.5.0'
+base.archivesName = 'universal_multiblock_viewer-26.1.2'
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+neoForge {
+    version = '26.1.2.126'
+    addModdingDependenciesTo sourceSets.test
+    runs { client { client() } }
+    mods { universal_multiblock_viewer { sourceSet sourceSets.main } }
+}
+repositories {
+    maven { url = 'https://maven.blamejared.com' }
+    maven { url = 'https://api.modrinth.com/maven' }
+    mavenCentral()
+}
+dependencies {
+    def jei = 'mezz.jei:jei-26.1.2-neoforge:29.54.0.123'
+    def emi = 'maven.modrinth:TfSvU3a3:N2tHzL14'
+    compileOnly jei
+    compileOnly emi
+    if (!project.hasProperty('skipJeiRuntime')) runtimeOnly jei
+    if (project.hasProperty('withEmi')) runtimeOnly emi
+    testImplementation platform('org.junit:junit-bom:5.12.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test { useJUnitPlatform() }
+['main','test'].each { kind ->
+    def shared = tasks.register("share${kind.capitalize()}Sources", Sync) {
+        inputs.file(project.buildFile)
+        inputs.files(fileTree("src/$kind/java"))
+        from("../src/$kind/java")
+        into(layout.buildDirectory.dir("shared/$kind"))
+        exclude { it.file.isFile() && file("src/$kind/java/$it.path").exists() }
+        filteringCharset = 'UTF-8'
+        filter { line ->
+            line.replace('extends SimpleJsonResourceReloadListener {', 'extends SimpleJsonResourceReloadListener<JsonElement> {')
+                .replace('super(new Gson(), "universal_multiblock_viewer/multiblocks");',
+                    'super(net.minecraft.util.ExtraCodecs.JSON, net.minecraft.resources.FileToIdConverter.json("universal_multiblock_viewer/multiblocks"));')
+                .replace('ResourceLocation', 'Identifier')
+                .replace('net.minecraft.client.gui.GuiGraphics;', 'net.minecraft.client.gui.GuiGraphicsExtractor;')
+                .replace('GuiGraphics ', 'GuiGraphicsExtractor ')
+                .replace('bus = EventBusSubscriber.Bus.MOD, ', '')
+                .replace('BuiltInRegistries.ITEM.get(', 'BuiltInRegistries.ITEM.getValue(')
+                .replace('BuiltInRegistries.BLOCK.get(', 'BuiltInRegistries.BLOCK.getValue(')
+                .replace('BuiltInRegistries.BLOCK.getTag(', 'BuiltInRegistries.BLOCK.get(')
+                .replace('.drawString(', '.text(')
+                .replace('.drawCenteredString(', '.centeredText(')
+                .replace('.renderOutline(', '.outline(')
+                .replace('.renderTooltip(', '.setTooltipForNextFrame(')
+                .replace('graphics.flush()', 'graphics.nextStratum()')
+                .replace('.pose().last().pose()', '.pose()')
+                // GUI scissors are now transformed by the extractor. EMI hit tests still need screen coordinates.
+                .replace('Math.round(pose.m30()) + ', '').replace('Math.round(pose.m31()) + ', '')
+                .replace('.m30()', '.m20()').replace('.m31()', '.m21()')
+                .replace('.pose().pushPose()', '.pose().pushMatrix()')
+                .replace('.pose().popPose()', '.pose().popMatrix()')
+                .replaceAll(/(graphics\.pose\(\)\.(?:translate|scale)\(.*), (?:200|0|1)\.0F\);/, '$1);')
+                .replace('player.displayClientMessage(Component.literal(value), false)', 'player.sendSystemMessage(Component.literal(value))')
+                .replace('player.hasPermissions(2)', 'player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)')
+                .replace('PacketDistributor.sendToServer', 'net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer')
+                .replace('.serverLevel()', '.level()')
+                .replace('.getGameProfile().getName()', '.getGameProfile().name()')
+                .replace('state.getValues().forEach((property, value) -> {', 'state.getProperties().forEach(property -> { var value = state.getValue(property);')
+                .replace('Screen.hasControlDown()', 'Minecraft.getInstance().hasControlDown()')
+                .replace('net.minecraft.client.renderer.RenderType;', 'net.minecraft.client.renderer.rendertype.RenderTypes;')
+                .replace('RenderType.lines()', 'RenderTypes.lines()')
+                .replace('RenderLevelStageEvent event', 'RenderLevelStageEvent.AfterOpaqueFeatures event')
+                .replace(' || event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES', '')
+                .replace('event.getCamera().getPosition()', 'event.getLevelRenderState().cameraRenderState.pos')
+                .replace('LevelRenderer.renderLineBox(', 'net.sprocketgames.universalmultiblockviewer.client.BlockModelViewportRenderer.box(')
+        }
+    }
+    sourceSets[kind].java.srcDir(shared)
+}
+sourceSets.main.resources.srcDir('../src/main/resources')
+processResources {
+    filesMatching('META-INF/neoforge.mods.toml') {
+        filter { line -> line.replace(',20)', ',30)') }
+        expand(mod_id:'universal_multiblock_viewer', mod_name:'Universal Multiblock Viewer (JEI/EMI)',
+            mod_version:project.version, mod_license:'All Rights Reserved', loader_version_range:'[1,)',
+            minecraft_version_range:'[26.1.2]', neo_version:'26.1.2.126', jei_version:'29.54.0.123', emi_version:'0')
+    }
+}
+apply from: 'packs.gradle'
