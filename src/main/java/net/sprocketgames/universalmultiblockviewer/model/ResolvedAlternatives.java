@@ -52,7 +52,7 @@ public final class ResolvedAlternatives {
     }
 
     /** Presentation metadata does not make an otherwise identical block state a second valid choice. */
-    private record ResolvedBlockKey(ResourceLocation id, Map<String, String> stateProperties) {
-        static ResolvedBlockKey of(BlockOption option) { return new ResolvedBlockKey(option.id(), option.stateProperties()); }
+    private record ResolvedBlockKey(ResourceLocation id, Map<String, String> stateProperties, StackData data, BlockOption.PreviewModel model, Integer tint) {
+        static ResolvedBlockKey of(BlockOption option) { return new ResolvedBlockKey(option.id(), option.stateProperties(), option.data(), option.model(), option.tint()); }
     }
 }

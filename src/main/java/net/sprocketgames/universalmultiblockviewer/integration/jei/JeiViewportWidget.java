@@ -85,7 +85,7 @@ final class JeiViewportWidget implements IRecipeWidget, IJeiGuiEventListener, me
             state.darkViewportBackground() ? "D" : "L");
         ViewerButton.drawCompact(graphics, net.minecraft.client.Minecraft.getInstance().font, gridX, resetY, CONTROL_SIZE, CONTROL_SIZE, "G",
             state.showFloorGrid() ? ViewerButton.FLOOR_GRID_DARK_GREY : 0xFF302D27);
-        if (DevInstantBuildClient.available()) ViewerButton.drawCompact(graphics, net.minecraft.client.Minecraft.getInstance().font,
+        if (DevInstantBuildClient.available() && !state.hasPreviewData()) ViewerButton.drawCompact(graphics, net.minecraft.client.Minecraft.getInstance().font,
             viewportX + 3, resetY, CONTROL_SIZE, CONTROL_SIZE, "B", ViewerButton.BUILD_GREEN);
         ViewerButton.drawCompact(graphics, net.minecraft.client.Minecraft.getInstance().font, resetX, resetY, CONTROL_SIZE, CONTROL_SIZE, "R");
         graphics.flush();
@@ -336,7 +336,7 @@ final class JeiViewportWidget implements IRecipeWidget, IJeiGuiEventListener, me
     }
 
     private boolean isBuildButton(double mouseX, double mouseY, int width) {
-        return DevInstantBuildClient.available() && mouseX >= 3 && mouseX < 3 + CONTROL_SIZE
+        return DevInstantBuildClient.available() && !state.hasPreviewData() && mouseX >= 3 && mouseX < 3 + CONTROL_SIZE
             && mouseY >= HEIGHT - CONTROL_SIZE - 3 && mouseY < HEIGHT - 3;
     }
 

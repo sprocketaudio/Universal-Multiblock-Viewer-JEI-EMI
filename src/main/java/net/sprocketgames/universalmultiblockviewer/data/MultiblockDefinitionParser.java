@@ -12,8 +12,10 @@ import net.sprocketgames.universalmultiblockviewer.model.BlockOption;
 import net.sprocketgames.universalmultiblockviewer.model.BlockRequirement;
 import net.sprocketgames.universalmultiblockviewer.model.GridPos;
 import net.sprocketgames.universalmultiblockviewer.model.GuideProvenance;
-import net.sprocketgames.universalmultiblockviewer.model.MultiblockDefinition;
+import net.sprocketgames.universalmultiblockviewer.model.LookupItem;
 import net.sprocketgames.universalmultiblockviewer.model.MaterialPresentation;
+import net.sprocketgames.universalmultiblockviewer.model.MultiblockDefinition;
+import net.sprocketgames.universalmultiblockviewer.model.StackData;
 import net.sprocketgames.universalmultiblockviewer.model.StructureVariant;
 
 /** Strict parser for the version-one, client-resource definition format. */
@@ -42,13 +44,14 @@ public final class MultiblockDefinitionParser {
             throw error("associated_items", "was replaced by lookups.U and lookups.R");
         }
         LookupItems lookupItems = parseLookups(object(required(root, "lookups"), "lookups"));
+        var defaults = lookupItems.defaults();
         Map<String, StructureVariant> variants = new LinkedHashMap<>();
         JsonArray rawVariants = array(required(root, "variants"), "variants");
         if (rawVariants.isEmpty()) {
             throw error("variants", "must contain at least one variant");
         }
         for (int index = 0; index < rawVariants.size(); index++) {
-            StructureVariant variant = parseVariant(object(rawVariants.get(index), "variants[" + index + "]"), index);
+            StructureVariant variant = parseVariant(object(rawVariants.get(index), "variants[" + index + "]"), index, defaults);
             if (variants.putIfAbsent(variant.id(), variant) != null) {
                 throw error("variants[" + index + "].id", "duplicate variant id '" + variant.id() + "'");
             }
@@ -69,8 +72,8 @@ public final class MultiblockDefinitionParser {
                 throw error("lookups." + key, "unknown lookup shortcut; expected U or R");
             }
         }
-        List<ResourceLocation> uses = lookups.has("U") ? lookupIds(array(lookups.get("U"), "lookups.U"), "lookups.U") : List.of();
-        List<ResourceLocation> recipes = lookups.has("R") ? lookupIds(array(lookups.get("R"), "lookups.R"), "lookups.R") : List.of();
+        List<LookupItem> uses = lookups.has("U") ? lookupIds(array(lookups.get("U"), "lookups.U"), "lookups.U") : List.of();
+        List<LookupItem> recipes = lookups.has("R") ? lookupIds(array(lookups.get("R"), "lookups.R"), "lookups.R") : List.of();
         if (uses.isEmpty() && recipes.isEmpty()) {
             throw error("lookups", "requires at least one item in U or R");
         }
@@ -93,11 +96,11 @@ public final class MultiblockDefinitionParser {
             provenance.has("notes") ? string(provenance.get("notes"), "provenance.notes") : "");
     }
 
-    private static StructureVariant parseVariant(JsonObject variant, int index) {
+    private static StructureVariant parseVariant(JsonObject variant, int index, Map<ResourceLocation, StackData> defaults) {
         String path = "variants[" + index + "]";
         String id = string(required(variant, "id", path), path + ".id");
         String title = variant.has("title") ? string(variant.get("title"), path + ".title") : id;
-        Map<Character, BlockRequirement> palette = parsePalette(object(required(variant, "palette", path), path + ".palette"), path + ".palette");
+        Map<Character, BlockRequirement> palette = parsePalette(object(required(variant, "palette", path), path + ".palette"), path + ".palette", defaults);
         JsonArray layers = array(required(variant, "layers", path), path + ".layers");
         if (layers.isEmpty() || layers.size() > MAX_DIMENSION) {
             throw error(path + ".layers", "must contain 1-" + MAX_DIMENSION + " layers");
@@ -147,7 +150,7 @@ public final class MultiblockDefinitionParser {
         return new StructureVariant(id, title, width, layers.size(), depth, cells);
     }
 
-    private static Map<Character, BlockRequirement> parsePalette(JsonObject palette, String path) {
+    private static Map<Character, BlockRequirement> parsePalette(JsonObject palette, String path, Map<ResourceLocation, StackData> defaults) {
         if (palette.isEmpty()) {
             throw error(path, "may not be empty");
         }
@@ -163,10 +166,13 @@ public final class MultiblockDefinitionParser {
                 throw error(path + "." + entry.getKey(), "entry needs exactly one of block, tag, or any_of");
             }
             if (value.has("block")) {
-                options.add(parseOption(value, path + "." + entry.getKey()));
+                options.add(parseOption(value, path + "." + entry.getKey(), defaults));
             } else if (value.has("tag")) {
-                options.add(parseOption(value, path + "." + entry.getKey()));
+                options.add(parseOption(value, path + "." + entry.getKey(), defaults));
             } else if (value.has("any_of")) {
+                if (value.has("components") || value.has("nbt") || value.has("preview")) {
+                    throw error(path + "." + entry.getKey(), "place preview data on individual any_of options");
+                }
                 JsonArray rawOptions = array(value.get("any_of"), path + "." + entry.getKey() + ".any_of");
                 if (rawOptions.isEmpty()) {
                     throw error(path, "any_of may not be empty");
@@ -176,7 +182,7 @@ public final class MultiblockDefinitionParser {
                 }
                 for (int index = 0; index < rawOptions.size(); index++) {
                     JsonObject option = object(rawOptions.get(index), path + "." + entry.getKey() + ".any_of[" + index + "]");
-                    options.add(parseOption(option, path + "." + entry.getKey() + ".any_of[" + index + "]"));
+                    options.add(parseOption(option, path + "." + entry.getKey() + ".any_of[" + index + "]", defaults));
                 }
                 if (options.size() != options.stream().distinct().count()) {
                     throw error(path + "." + entry.getKey() + ".any_of", "must not contain duplicate alternatives");
@@ -205,7 +211,7 @@ public final class MultiblockDefinitionParser {
         return Map.copyOf(parsed);
     }
 
-    private static BlockOption parseOption(JsonObject option, String path) {
+    private static BlockOption parseOption(JsonObject option, String path, Map<ResourceLocation, StackData> defaults) {
         boolean hasBlock = option.has("block");
         boolean hasTag = option.has("tag");
         if (hasBlock == hasTag) {
@@ -221,10 +227,46 @@ public final class MultiblockDefinitionParser {
                 properties.put(entry.getKey(), string(entry.getValue(), path + ".state." + entry.getKey()));
             }
         }
+        if (hasTag && (option.has("components") || option.has("nbt") || option.has("preview"))) {
+            throw error(path, "preview data requires a specific block, not a tag");
+        }
+        StackData data = stackData(option, path);
+        var model = BlockOption.PreviewModel.AUTO;
+        Integer tint = null;
+        if (option.has("preview")) {
+            String at = path + ".preview";
+            var preview = object(option.get("preview"), at);
+            for (String key : preview.keySet()) {
+                if (!List.of("model", "tint", "tint_from").contains(key)) throw error(at + "." + key, "unknown preview field");
+            }
+            if (preview.has("model")) {
+                model = switch (string(preview.get("model"), at + ".model")) {
+                    case "item" -> BlockOption.PreviewModel.ITEM;
+                    case "block" -> BlockOption.PreviewModel.BLOCK;
+                    default -> throw error(at + ".model", "expected item or block");
+                };
+            }
+            if (preview.has("tint") && preview.has("tint_from")) throw error(at, "choose tint or tint_from");
+            if (preview.has("tint")) tint = color(preview.get("tint"), at + ".tint");
+            if (preview.has("tint_from")) {
+                String key = string(preview.get("tint_from"), at + ".tint_from");
+                if (!option.has("nbt") || !option.getAsJsonObject("nbt").has(key)) {
+                    throw error(at + ".tint_from", "missing nbt field '" + key + "'");
+                }
+                tint = color(option.getAsJsonObject("nbt").get(key), path + ".nbt." + key);
+            }
+            if (tint != null && model == BlockOption.PreviewModel.ITEM) {
+                throw error(at, "tint requires the block model");
+            }
+        }
         String idPath = path + (hasBlock ? ".block" : ".tag");
-        return new BlockOption(hasBlock ? BlockOption.Kind.BLOCK : BlockOption.Kind.TAG,
-            id(string(option.get(hasBlock ? "block" : "tag"), idPath), idPath), properties,
-            parseMaterial(option, path));
+        var id = id(string(option.get(hasBlock ? "block" : "tag"), idPath), idPath);
+        var material = parseMaterial(option, path);
+        if (hasBlock && data.isEmpty() && (material.item() == null || id.equals(material.item()))) {
+            data = defaults.getOrDefault(id, StackData.EMPTY);
+        }
+        return new BlockOption(hasBlock ? BlockOption.Kind.BLOCK : BlockOption.Kind.TAG, id, properties,
+            material, data, model, tint);
     }
 
     private static MaterialPresentation parseMaterial(JsonObject option, String path) {
@@ -264,12 +306,76 @@ public final class MultiblockDefinitionParser {
     }
 
     /** Lookup arrays may be present but empty when the other shortcut supplies the guide's entry point. */
-    private static List<ResourceLocation> lookupIds(JsonArray values, String path) {
-        List<ResourceLocation> result = new ArrayList<>();
+    private static List<LookupItem> lookupIds(JsonArray values, String path) {
+        int configured = 0;
+        List<LookupItem> result = new ArrayList<>();
         for (int index = 0; index < values.size(); index++) {
-            result.add(id(string(values.get(index), path), path + "[" + index + "]"));
+            String at = path + "[" + index + "]";
+            var value = values.get(index);
+            if (!value.isJsonObject()) {
+                result.add(new LookupItem(id(string(value, at), at)));
+                continue;
+            }
+            if (++configured > 256) throw error(path, "at most 256 configured lookups");
+            var item = value.getAsJsonObject();
+            for (String key : item.keySet()) {
+                if (!List.of("item", "components", "nbt").contains(key)) throw error(at + "." + key, "unknown lookup field");
+            }
+            result.add(new LookupItem(id(string(required(item, "item", at), at + ".item"), at + ".item"), stackData(item, at)));
         }
         return List.copyOf(result);
+    }
+
+    private static int color(JsonElement value, String path) {
+        if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
+            try {
+                long rgb = value.getAsBigDecimal().longValueExact();
+                if (rgb >= Integer.MIN_VALUE && rgb <= 0xFFFFFFFFL) return (int) rgb & 0xFFFFFF;
+            } catch (ArithmeticException | NumberFormatException ignored) { }
+        } else if (value.isJsonPrimitive() && value.getAsString().matches("#[a-fA-F0-9]{6}")) {
+            return Integer.parseInt(value.getAsString().substring(1), 16);
+        }
+        throw error(path, "expected #RRGGBB or a packed 32-bit colour");
+    }
+
+    private static StackData stackData(JsonObject entry, String path) {
+        if (!entry.has("components") && !entry.has("nbt")) return StackData.EMPTY;
+        JsonObject components = new JsonObject();
+        if (entry.has("components")) {
+            var fields = object(entry.get("components"), path + ".components");
+            for (var field : fields.entrySet()) {
+                String key = field.getKey();
+                if (!key.contains(":") || key.endsWith(":") || key.startsWith(":") || key.length() > 256) {
+                    throw error(path + ".components." + key, "component keys must be namespaced");
+                }
+                id(key, path + ".components." + key);
+                components.add(key, field.getValue());
+            }
+        }
+        if (entry.has("nbt")) {
+            if (components.has("minecraft:custom_data")) throw error(path, "nbt duplicates minecraft:custom_data");
+            components.add("minecraft:custom_data", object(entry.get("nbt"), path + ".nbt"));
+        }
+        if (components.size() == 0 || components.size() > 32) throw error(path + ".components", "expected 1 to 32 components");
+        checkData(components, path + ".components", 0, new int[]{512});
+        if (components.toString().length() > 8192) throw error(path + ".components", "exceeds 8192 characters");
+        return new StackData(components);
+    }
+
+    private static void checkData(JsonElement value, String path, int depth, int[] remaining) {
+        if (depth > 12 || --remaining[0] < 0) throw error(path, "component data exceeds depth 12 or 512 values");
+        if (value.isJsonNull()) throw error(path, "null component value");
+        if (value.isJsonObject()) {
+            for (var field : value.getAsJsonObject().entrySet()) {
+                if (field.getKey().length() > 256) throw error(path, "key too long");
+                checkData(field.getValue(), path + "." + field.getKey(), depth + 1, remaining);
+            }
+        } else if (value.isJsonArray()) {
+            int index = 0;
+            for (var child : value.getAsJsonArray()) checkData(child, path + "[" + index++ + "]", depth + 1, remaining);
+        } else if (value.getAsString().length() > 4096) {
+            throw error(path, "value too long");
+        }
     }
 
     private static JsonElement required(JsonObject object, String key) {
@@ -337,5 +443,13 @@ public final class MultiblockDefinitionParser {
         return new IllegalArgumentException(path + ": " + message);
     }
 
-    private record LookupItems(List<ResourceLocation> uses, List<ResourceLocation> recipes) { }
+    private record LookupItems(List<LookupItem> uses, List<LookupItem> recipes) {
+        // The same stack may occur in both directions. A conflict stays ambiguous for the whole guide.
+        Map<ResourceLocation, StackData> defaults() {
+            Map<ResourceLocation, StackData> result = new LinkedHashMap<>();
+            java.util.stream.Stream.concat(uses.stream(), recipes.stream()).forEach(item ->
+                result.merge(item.id(), item.data(), (a, b) -> a.equals(b) ? a : StackData.EMPTY));
+            return result;
+        }
+    }
 }

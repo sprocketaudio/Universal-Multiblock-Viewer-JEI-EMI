@@ -11,7 +11,12 @@ import net.sprocketgames.universalmultiblockviewer.viewer.ViewerState;
 public record DevInstantBuildPlan(String title, List<Placement> placements) {
     public record Placement(GridPos offset, BlockOption option) { }
 
+    public static boolean canBuild(ViewerState state) {
+        return !state.hasPreviewData();
+    }
+
     public static DevInstantBuildPlan from(ViewerState state) {
+        if (!canBuild(state)) throw new IllegalArgumentException("Preview data cannot be placed");
         List<Placement> placements = new ArrayList<>();
         state.variant().cells().forEach((position, requirement) -> {
             if (!requirement.optional() || state.showOptionalBlocks()) {

@@ -4,6 +4,7 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
+import net.sprocketgames.universalmultiblockviewer.model.LookupItem;
 import net.sprocketgames.universalmultiblockviewer.model.MaterialEntry;
 import net.sprocketgames.universalmultiblockviewer.model.MultiblockMaterials;
 import net.sprocketgames.universalmultiblockviewer.viewer.ViewerIngredientResolver;
@@ -105,7 +106,7 @@ public final class MaterialStrip {
     /** Updates the shared viewport hover marker while leaving the host's ordinary item tooltip intact. */
     public static void updateHoveredMaterial(ViewerState state, double x, double y) {
         MaterialEntry material = at(state, x, y);
-        state.setHoveredMaterial(material == null ? null : presentationItem(material));
+        state.setHoveredMaterial(material == null ? null : material.requirement().defaultBlock().presentedItem());
     }
 
     /** The item the strip presents for a material requirement, including configured block-to-item mappings. */
@@ -138,16 +139,21 @@ public final class MaterialStrip {
     }
 
     private static boolean isPrimaryMaterial(ViewerState state, MaterialEntry material) {
-        return primaryLookupItem(state).map(material.requirement().defaultBlock().id()::equals).orElse(false);
+        return primaryLookupItem(state).map(item -> isPrimary(item, material)).orElse(false);
+    }
+
+    private static boolean isPrimary(LookupItem item, MaterialEntry material) {
+        var block = material.requirement().defaultBlock();
+        return item.id().equals(block.id()) && (item.data().isEmpty() || item.data().equals(block.data()));
     }
 
     /** The first Uses association is the conventional controller/core; Recipes is the fallback. */
-    private static java.util.Optional<net.minecraft.resources.ResourceLocation> primaryLookupItem(ViewerState state) {
-        if (!state.definition().useLookupItems().isEmpty()) {
-            return java.util.Optional.of(state.definition().useLookupItems().getFirst());
+    private static java.util.Optional<LookupItem> primaryLookupItem(ViewerState state) {
+        if (!state.definition().useLookups().isEmpty()) {
+            return java.util.Optional.of(state.definition().useLookups().getFirst());
         }
-        if (!state.definition().recipeLookupItems().isEmpty()) {
-            return java.util.Optional.of(state.definition().recipeLookupItems().getFirst());
+        if (!state.definition().recipeLookups().isEmpty()) {
+            return java.util.Optional.of(state.definition().recipeLookups().getFirst());
         }
         return java.util.Optional.empty();
     }
@@ -157,7 +163,7 @@ public final class MaterialStrip {
         var primary = primaryLookupItem(state);
         if (primary.isEmpty()) return materials;
         var ordered = new java.util.ArrayList<>(materials);
-        ordered.sort(java.util.Comparator.comparing(entry -> !entry.requirement().defaultBlock().id().equals(primary.get())));
+        ordered.sort(java.util.Comparator.comparing(entry -> !isPrimary(primary.get(), entry)));
         return List.copyOf(ordered);
     }
 }

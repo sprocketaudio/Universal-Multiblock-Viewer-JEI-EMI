@@ -5,7 +5,6 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
-import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
 import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.recipe.IFocusGroup;
@@ -17,10 +16,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.sprocketgames.universalmultiblockviewer.UniversalMultiblockViewer;
-import net.sprocketgames.universalmultiblockviewer.model.MaterialEntry;
+import net.sprocketgames.universalmultiblockviewer.model.LookupItem;
 import net.sprocketgames.universalmultiblockviewer.model.MultiblockDefinition;
-import net.sprocketgames.universalmultiblockviewer.model.MultiblockMaterials;
-import net.sprocketgames.universalmultiblockviewer.viewer.ViewerIngredientResolver;
 import net.sprocketgames.universalmultiblockviewer.viewer.ViewerState;
 
 /** JEI host adapter. The model, material calculation, projection, and state all remain host-neutral. */
@@ -59,10 +56,10 @@ public final class JeiMultiblockCategory implements IRecipeCategory<MultiblockDe
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, MultiblockDefinition definition, IFocusGroup focuses) {
         state(definition).resetViewportBackground();
-        builder.addInvisibleIngredients(RecipeIngredientRole.INPUT).addItemStacks(definition.useLookupItems().stream()
-            .map(itemId -> new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(itemId))).toList());
-        builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT).addItemStacks(definition.recipeLookupItems().stream()
-            .map(itemId -> new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(itemId))).toList());
+        builder.addInvisibleIngredients(RecipeIngredientRole.INPUT).addItemStacks(definition.useLookups().stream()
+            .map(LookupItem::stack).toList());
+        builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT).addItemStacks(definition.recipeLookups().stream()
+            .map(LookupItem::stack).toList());
     }
 
     @Override
@@ -84,7 +81,8 @@ public final class JeiMultiblockCategory implements IRecipeCategory<MultiblockDe
     }
 
     private ViewerState state(MultiblockDefinition definition) {
-        return states.computeIfAbsent(definition.id(), ignored -> new ViewerState(definition));
+        return states.compute(definition.id(), (id, previous) ->
+            previous != null && previous.definition() == definition ? previous : new ViewerState(definition));
     }
 
 }

@@ -19,14 +19,14 @@ public final class ViewerIngredientResolver {
     }
 
     public static ItemStack stackFor(BlockOption option) {
-        return new ItemStack(blockFor(option));
+        return option.data().apply(new ItemStack(blockFor(option)));
     }
 
     /** The item an author chose for the BOM; rendering always continues to use {@link #stateFor}. */
     public static ItemStack materialStackFor(BlockOption option) {
         if (option.material().item() == null) return stackFor(option);
         Item item = BuiltInRegistries.ITEM.get(option.material().item());
-        return item == null || item == Items.AIR ? new ItemStack(Items.BARRIER) : new ItemStack(item);
+        return item == null || item == Items.AIR ? new ItemStack(Items.BARRIER) : option.data().apply(new ItemStack(item));
     }
 
     public static Block blockFor(BlockOption option) {

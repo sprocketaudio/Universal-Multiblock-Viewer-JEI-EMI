@@ -10,27 +10,34 @@ import net.minecraft.network.chat.Component;
 
 /** A complete, creator-authored multiblock document. It describes a guide only, never machine validation. */
 public record MultiblockDefinition(ResourceLocation id, String title, String description,
-                                   List<ResourceLocation> useLookupItems, List<ResourceLocation> recipeLookupItems, String defaultVariant,
+                                   List<LookupItem> useLookups, List<LookupItem> recipeLookups, String defaultVariant,
                                    Map<String, StructureVariant> variants, String titleKey, String descriptionKey,
                                    GuideProvenance provenance) {
     public MultiblockDefinition(ResourceLocation id, String title, String description,
                                 List<ResourceLocation> useLookupItems, List<ResourceLocation> recipeLookupItems, String defaultVariant,
                                 Map<String, StructureVariant> variants) {
-        this(id, title, description, useLookupItems, recipeLookupItems, defaultVariant, variants, "", "", GuideProvenance.NONE);
+        this(id, title, description, plain(useLookupItems), plain(recipeLookupItems), defaultVariant, variants, "", "", GuideProvenance.NONE);
     }
 
     /** Concise model fixture constructor: its item list is an explicit U lookup list. */
     public MultiblockDefinition(ResourceLocation id, String title, String description,
                                 List<ResourceLocation> useLookupItems, String defaultVariant,
                                 Map<String, StructureVariant> variants) {
-        this(id, title, description, useLookupItems, List.of(), defaultVariant, variants, "", "", GuideProvenance.NONE);
+        this(id, title, description, plain(useLookupItems), List.of(), defaultVariant, variants, "", "", GuideProvenance.NONE);
     }
 
     public MultiblockDefinition(ResourceLocation id, String title, String description,
                                 List<ResourceLocation> useLookupItems, List<ResourceLocation> recipeLookupItems, String defaultVariant,
                                 Map<String, StructureVariant> variants, String titleKey, String descriptionKey) {
-        this(id, title, description, useLookupItems, recipeLookupItems, defaultVariant, variants, titleKey, descriptionKey, GuideProvenance.NONE);
+        this(id, title, description, plain(useLookupItems), plain(recipeLookupItems), defaultVariant, variants, titleKey, descriptionKey, GuideProvenance.NONE);
     }
+
+    private static List<LookupItem> plain(List<ResourceLocation> ids) {
+        return ids.stream().map(LookupItem::new).toList();
+    }
+
+    public List<ResourceLocation> useLookupItems() { return useLookups.stream().map(LookupItem::id).toList(); }
+    public List<ResourceLocation> recipeLookupItems() { return recipeLookups.stream().map(LookupItem::id).toList(); }
 
     public MultiblockDefinition {
         Objects.requireNonNull(id, "id");
@@ -39,10 +46,10 @@ public record MultiblockDefinition(ResourceLocation id, String title, String des
         titleKey = Objects.requireNonNullElse(titleKey, "");
         descriptionKey = Objects.requireNonNullElse(descriptionKey, "");
         provenance = Objects.requireNonNullElse(provenance, GuideProvenance.NONE);
-        useLookupItems = List.copyOf(useLookupItems);
-        recipeLookupItems = List.copyOf(recipeLookupItems);
+        useLookups = List.copyOf(useLookups);
+        recipeLookups = List.copyOf(recipeLookups);
         variants = Collections.unmodifiableMap(new LinkedHashMap<>(variants));
-        if (useLookupItems.isEmpty() && recipeLookupItems.isEmpty()) {
+        if (useLookups.isEmpty() && recipeLookups.isEmpty()) {
             throw new IllegalArgumentException("definition requires at least one U or R lookup item");
         }
         if (variants.isEmpty()) {

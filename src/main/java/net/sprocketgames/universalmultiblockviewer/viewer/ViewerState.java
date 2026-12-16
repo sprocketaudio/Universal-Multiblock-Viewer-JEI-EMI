@@ -1,12 +1,12 @@
 package net.sprocketgames.universalmultiblockviewer.viewer;
 
-import java.util.Objects;
 import java.util.HashMap;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
+import java.util.Objects;
 import net.sprocketgames.universalmultiblockviewer.model.BlockOption;
 import net.sprocketgames.universalmultiblockviewer.model.BlockRequirement;
 import net.sprocketgames.universalmultiblockviewer.model.GridPos;
+import net.sprocketgames.universalmultiblockviewer.model.LookupItem;
 import net.sprocketgames.universalmultiblockviewer.model.MultiblockDefinition;
 import net.sprocketgames.universalmultiblockviewer.model.StructureVariant;
 
@@ -21,6 +21,7 @@ public final class ViewerState {
 
     private final MultiblockDefinition definition;
     private String variantId;
+    private final Map<String, Boolean> previewVariants = new HashMap<>();
     private int layer = -1;
     private GridPos selected;
     private final Map<GridPos, Integer> selectedOptions = new HashMap<>();
@@ -34,7 +35,7 @@ public final class ViewerState {
     private boolean showAlternativeHighlights;
     private boolean showOptionalBlocks;
     /** The presentation item currently under the material-strip pointer, if any. */
-    private ResourceLocation hoveredMaterial;
+    private LookupItem hoveredMaterial;
     private int materialOffset;
     private double materialScroll;
     private double materialTargetScroll;
@@ -71,7 +72,11 @@ public final class ViewerState {
     public boolean showFloorGrid() { return showFloorGrid; }
     public boolean showAlternativeHighlights() { return showAlternativeHighlights; }
     public boolean showOptionalBlocks() { return showOptionalBlocks; }
-    public ResourceLocation hoveredMaterial() { return hoveredMaterial; }
+    public LookupItem hoveredMaterial() { return hoveredMaterial; }
+    public boolean hasPreviewData() {
+        return previewVariants.computeIfAbsent(variantId, ignored -> variant().cells().values().stream()
+            .flatMap(requirement -> requirement.options().stream()).anyMatch(BlockOption::previewOnly));
+    }
     public boolean hasOptionalBlocks() { return variant().cells().values().stream().anyMatch(BlockRequirement::optional); }
     public int materialOffset() { return materialOffset; }
     public double materialScroll() { return materialScroll; }
@@ -163,7 +168,7 @@ public final class ViewerState {
      * Stores only transient UI hover state. It deliberately does not alter the chosen
      * alternative, material totals, or camera, so both recipe-viewer hosts can share it.
      */
-    public void setHoveredMaterial(ResourceLocation material) { hoveredMaterial = material; }
+    public void setHoveredMaterial(LookupItem material) { hoveredMaterial = material; }
 
     public BlockRequirement selectedRequirement() {
         return selected == null ? null : variant().cells().get(selected);

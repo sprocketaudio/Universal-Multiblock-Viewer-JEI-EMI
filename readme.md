@@ -26,6 +26,8 @@ The Celestial Orrery shown in screenshots is a fictional example structure creat
 
 ## Features
 
+- **Configured items and previews (0.6)** - A controller can inherit its configuration from a matching JEI or EMI lookup. Blocks with missing or black tints can use their item colours automatically. See the [authoring guide](JSON%20Authoring.md#configured-items-and-previews-in-06) and [controller example](examples/configured_controller.json).
+
 - **Interactive 3D preview:** Rotate, pan, zoom, reset the view, change the background, and optionally show a floor grid.
 - **Layer and variant controls:** Examine individual layers, the whole structure, and alternative configurations or tiers.
 - **Clear block information:** Click a block to inspect its accepted alternatives, including tag-expanded choices.
@@ -35,6 +37,8 @@ The Celestial Orrery shown in screenshots is a fictional example structure creat
 - **JEI and EMI support:** Works with JEI, EMI, or both installed.
 
 ## Creative Build Here
+
+Variants that use configured items or preview overrides are display-only. Build Here is disabled for those variants. Capture does not copy machine data from the world.
 
 When you are in Creative mode, a green **B** button appears at the lower-left of the 3D preview. It lets you place the guide currently shown in the viewer without collecting its materials.
 

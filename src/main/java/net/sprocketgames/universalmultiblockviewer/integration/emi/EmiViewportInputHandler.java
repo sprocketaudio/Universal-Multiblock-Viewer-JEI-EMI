@@ -264,7 +264,7 @@ final class EmiViewportInputHandler {
     }
 
     private static boolean isBuildButton(ViewerState state, double x, double y, int width, int height) {
-        return DevInstantBuildClient.available() && x >= 3 && x < 3 + CONTROL_SIZE
+        return DevInstantBuildClient.available() && !state.hasPreviewData() && x >= 3 && x < 3 + CONTROL_SIZE
             && y >= height - CONTROL_SIZE - 3 && y < height - 3;
     }
 

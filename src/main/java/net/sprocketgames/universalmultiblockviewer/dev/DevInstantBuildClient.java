@@ -27,6 +27,10 @@ public final class DevInstantBuildClient {
 
     public static void buildHere(ViewerState state) {
         if (!available()) return;
+        if (!DevInstantBuildPlan.canBuild(state)) {
+            message("Build Here is unavailable for guides with preview data.");
+            return;
+        }
         activePlan = DevInstantBuildPlan.from(state);
         quarterTurns = 0;
         verticalOffset = 0;

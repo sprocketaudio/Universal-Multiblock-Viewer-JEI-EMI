@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.client.gui.GuiGraphics;
+import net.sprocketgames.universalmultiblockviewer.model.LookupItem;
 import net.sprocketgames.universalmultiblockviewer.model.MaterialPresentation;
 import net.sprocketgames.universalmultiblockviewer.viewer.ViewerIngredientResolver;
 import net.sprocketgames.universalmultiblockviewer.viewer.ViewerState;
@@ -110,11 +111,11 @@ public final class SelectedBlockOptions {
         var requirement = state.selectedRequirement();
         if (requirement == null) return List.of();
         List<Integer> indexes = new ArrayList<>();
-        Set<MaterialPresentation> reusableTools = new HashSet<>();
+        Set<LookupItem> reusableTools = new HashSet<>();
         for (int index = 0; index < requirement.options().size(); index++) {
             var option = requirement.options().get(index);
             if (option.material().kind() == MaterialPresentation.Kind.REUSABLE_TOOL
-                && !reusableTools.add(option.material())) {
+                && !reusableTools.add(option.presentedItem())) {
                 continue;
             }
             indexes.add(index);

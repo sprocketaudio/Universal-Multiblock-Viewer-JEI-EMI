@@ -36,10 +36,10 @@ public final class MultiblockMaterials {
     }
 
     /** Keyed by the displayed/collected item, never by a rendered state orientation. */
-    public record MaterialKey(net.minecraft.resources.ResourceLocation itemId, MaterialPresentation.Kind kind) {
+    public record MaterialKey(net.minecraft.resources.ResourceLocation itemId, MaterialPresentation.Kind kind, StackData data) {
         static MaterialKey of(BlockOption option) {
             var presentation = option.material();
-            return new MaterialKey(presentation.item() == null ? option.id() : presentation.item(), presentation.kind());
+            return new MaterialKey(presentation.item() == null ? option.id() : presentation.item(), presentation.kind(), option.data());
         }
     }
 }

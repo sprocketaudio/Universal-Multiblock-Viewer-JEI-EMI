@@ -1,8 +1,6 @@
 package net.sprocketgames.universalmultiblockviewer.client;
 
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -20,9 +18,8 @@ public final class ClientTooltipEvents {
 
     @SubscribeEvent
     public static void addGuideHint(ItemTooltipEvent event) {
-        ResourceLocation item = BuiltInRegistries.ITEM.getKey(event.getItemStack().getItem());
-        boolean uses = MultiblockDefinitionRegistry.all().stream().anyMatch(definition -> definition.useLookupItems().contains(item));
-        boolean recipes = MultiblockDefinitionRegistry.all().stream().anyMatch(definition -> definition.recipeLookupItems().contains(item));
+        boolean uses = MultiblockDefinitionRegistry.all().stream().anyMatch(definition -> definition.useLookups().stream().anyMatch(item -> item.matches(event.getItemStack())));
+        boolean recipes = MultiblockDefinitionRegistry.all().stream().anyMatch(definition -> definition.recipeLookups().stream().anyMatch(item -> item.matches(event.getItemStack())));
         if (!uses && !recipes) return;
         String text = uses && recipes ? "Press R or U for Multiblock Guide"
             : recipes ? "Press R for Multiblock Guide" : "Press U for Multiblock Guide";

@@ -8,7 +8,7 @@ Universal Multiblock Viewer is documentation only. Your JSON file does **not** c
 
 You need:
 
-- Minecraft 1.21.1 with Universal Multiblock Viewer installed.
+- Minecraft 1.21.1 or 26.1.2 with the matching Universal Multiblock Viewer build installed.
 - JEI, EMI, or both installed.
 - A text editor. VS Code, Notepad++, or IntelliJ are good choices. Do not use a word processor such as Microsoft Word.
 - The block and item IDs for the blocks you want to document.
@@ -135,7 +135,65 @@ Use the `lookups` object to choose how players find the guide:
 - Put the guide's main controller or starting block first in `U`. Universal Multiblock Viewer keeps this item first in the materials palette and marks it with a green frame. If `U` is not present, it uses the first item in `R` instead.
 - Only explicitly listed items open the guide. Materials used in the structure do not automatically become lookup items.
 
-Use item IDs here, not tags. Keep normal JEI/EMI recipes and uses intact: the viewer guide appears alongside them.
+Use item IDs or configured items here. Tags are not supported for lookups.
+
+## Configured items and previews in 0.6
+
+Keep `"format": 1`. Existing string lookups and plain block entries still work. To distinguish controllers that share an item ID, put the machine component on the lookup. Here is a lookup for Modular Machinery Reborn 3.0.27 on Minecraft 1.21.1.
+
+```json
+"lookups": {
+  "U": [{
+    "item": "modular_machinery_reborn:controller",
+    "components": {"modular_machinery_reborn:machine": "example:dryer"}
+  }]
+}
+```
+
+The controller and casing only need their block IDs in the palette.
+
+```json
+"palette": {
+  "C": {"block": "modular_machinery_reborn:controller"},
+  "H": {"block": "modular_machinery_reborn:casing_plain"}
+}
+```
+
+Replace `example:dryer` with a real machine ID from your pack. Some machines have their own registered item ID. In that case use the actual item ID. The [complete example](examples/configured_controller.json) demonstrates three cells and both lookup directions. It does not define a working dryer.
+
+- Both U and R accept mixed strings and configured items. Different component values can share an ID. Identical entries within one shortcut are rejected.
+- An exact block inherits components when every lookup for its ID agrees. The same configured stack can appear in both U and R. If the guide lists different configurations for that ID, including a plain item alongside a configured one, specify `components` on the block itself. Explicit block data takes priority. Tags and blocks mapped to a different material item do not inherit data.
+- Use namespaced keys and the JSON value expected by each registered item component. For custom NBT, `"nbt": {"quality": 3}` is shorthand for `"components": {"minecraft:custom_data": {"quality": 3}}`. Use `minecraft:block_entity_data` inside `components` for items that read that component, including its required block entity ID. Neither field creates a block entity.
+- The viewer passes configured stacks to the browser. JEI subtype interpreters and EMI comparisons determine which components distinguish items during searches. UMV does not override other mods' comparisons.
+- On an exact block, components apply to its item preview and material stack. Different configured stacks have separate totals. Put data on individual exact choices inside `any_of`. Tags do not accept preview data.
+- A block with components or NBT defaults to its item model. To use the normal block model with the authored state, set `"preview": {"model": "block"}`. The item model uses its own orientation and appearance.
+
+### Overriding the automatic colour
+
+For a plain block, UMV keeps the placed model and checks the item's colour when the block's primary tint is missing or black. This preserves block geometry and orientation. If the block is meant to be black, use `"preview": {"model": "block"}` to disable the fallback. To use the item's geometry as well as its colour, select the item model explicitly.
+
+```json
+"H": {
+  "block": "modular_machinery_reborn:casing_plain",
+  "preview": {"model": "item"}
+}
+```
+
+To choose a colour while keeping the block geometry, use `"preview": {"tint": "#DE641B"}`. Alternatively, read a top-level field from the entry's custom data.
+
+```json
+"T": {
+  "block": "example:casing",
+  "nbt": {"casingColor": 14574619},
+  "preview": {"tint_from": "casingColor"}
+}
+```
+
+Tints accept `#RRGGBB` or packed 32-bit integers. Only the RGB channels are used. Tints apply to tinted block faces and cannot be combined with the item model. Use a direct tint if the colour is visual only, since `nbt` also changes the material stack.
+
+Preview data is read-only. Build Here is disabled for the affected variant, and capture does not export machine inventories or other block entity data. A model that relies on a live world, neighbours or a running machine may still look different.
+
+Each shortcut supports up to 256 configured lookups. Each configured stack supports up to 32 components, 512 JSON values, 12 levels of nesting and 8,192 serialized characters. Individual strings are limited to 4,096 characters.
 
 ## Variants
 

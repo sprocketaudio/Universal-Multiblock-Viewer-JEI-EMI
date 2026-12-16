@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "example:configured_controller",
+  "title": "Configured controller preview",
+  "description": "Illustrative cells only. Replace example:dryer with a machine ID from your pack.",
+  "lookups": {
+    "U": [{"item": "modular_machinery_reborn:controller", "components": {"modular_machinery_reborn:machine": "example:dryer"}}],
+    "R": [{"item": "modular_machinery_reborn:controller", "components": {"modular_machinery_reborn:machine": "example:dryer"}}]
+  },
+  "variants": [{
+    "id": "demo",
+    "palette": {
+      "C": {"block": "modular_machinery_reborn:controller"},
+      "H": {"block": "modular_machinery_reborn:casing_plain"},
+      "T": {
+        "block": "modular_machinery_reborn:casing_plain",
+        "preview": {"tint": "#DE641B"}
+      }
+    },
+    "layers": [["HCT"]]
+  }]
+}

@@ -5,7 +5,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
@@ -14,22 +13,25 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.ShapeRenderer;
 import net.minecraft.client.renderer.block.BlockModelRenderState;
 import net.minecraft.client.renderer.block.model.BlockDisplayContext;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.sprocketgames.universalmultiblockviewer.model.BlockOption;
 import net.sprocketgames.universalmultiblockviewer.model.GridPos;
+import net.sprocketgames.universalmultiblockviewer.model.LookupItem;
+import net.sprocketgames.universalmultiblockviewer.viewer.PreviewTint;
 import net.sprocketgames.universalmultiblockviewer.viewer.ViewerIngredientResolver;
 import net.sprocketgames.universalmultiblockviewer.viewer.ViewerLayout;
 import net.sprocketgames.universalmultiblockviewer.viewer.ViewerState;
 
 public final class BlockModelViewportRenderer extends PictureInPictureRenderer<BlockModelViewportRenderer.Scene> {
-    private static final Map<BlockOption, BlockState> DISPLAY_STATES = new ConcurrentHashMap<>();
+    private static final Map<BlockOption, BlockState> DISPLAY_STATES = new java.util.WeakHashMap<>();
     private static final int FLOOR_GRID_MARGIN = 2;
     private final BlockModelRenderState model = new BlockModelRenderState();
     private final BlockDisplayContext context = BlockDisplayContext.create();
@@ -71,12 +73,40 @@ public final class BlockModelViewportRenderer extends PictureInPictureRenderer<B
         pose.mulPose(Axis.YP.rotationDegrees(45.0F + (float) state.yaw()));
         pose.translate(-state.variant().width() / 2.0F, -state.variant().height() / 2.0F, -state.variant().depth() / 2.0F);
         var cells = ViewerLayout.visibleCells(state);
+        Map<BlockOption, Integer> itemColors = new java.util.HashMap<>();
+        Map<BlockOption, ItemStackRenderState> items = new java.util.HashMap<>();
         for (var position : cells) {
-            var block = resolve(state.displayedBlock(position), position);
-            client.getBlockModelResolver().update(model, block, context);
+            var option = state.displayedBlock(position);
             pose.pushPose();
             try {
                 pose.translate(position.x(), position.y(), position.z());
+                if (option.itemModel()) {
+                    var item = items.computeIfAbsent(option, key -> {
+                        var result = new ItemStackRenderState();
+                        client.getItemModelResolver().updateForTopItem(result, ViewerIngredientResolver.stackFor(key),
+                            ItemDisplayContext.NONE, client.level, client.player, 0);
+                        return result;
+                    });
+                    if (!item.isEmpty()) {
+                        pose.translate(0.5F, 0.5F, 0.5F);
+                        item.submit(pose, dispatcher.getSubmitNodeStorage(), 0xF000F0, OverlayTexture.NO_OVERLAY, 0);
+                        continue;
+                    }
+                }
+                client.getBlockModelResolver().update(model, resolve(option, position), context);
+                var colors = model.tintLayers();
+                if (option.tint() != null) {
+                    int color = 0xFF000000 | option.tint();
+                    if (colors.isEmpty()) colors.add(color);
+                    else for (int i = 0; i < colors.size(); i++) colors.set(i, color);
+                } else if (option.automaticTint() && client.level != null
+                        && (colors.isEmpty() || PreviewTint.missing(colors.getInt(0)))) {
+                    int rgb = itemColors.computeIfAbsent(option, key -> itemTint(client, key));
+                    if (rgb != -1) {
+                        if (colors.isEmpty()) colors.add(0xFF000000 | rgb);
+                        else colors.set(0, 0xFF000000 | rgb);
+                    }
+                }
                 model.submitMultiLayer(pose, dispatcher.getSubmitNodeStorage(), 0xF000F0, OverlayTexture.NO_OVERLAY, 0);
             } finally {
                 pose.popPose();
@@ -96,6 +126,31 @@ public final class BlockModelViewportRenderer extends PictureInPictureRenderer<B
                            double x1, double y1, double z1, float r, float g, float b, float a) {
         ShapeRenderer.renderShape(pose, lines, Shapes.box(0, 0, 0, x1 - x, y1 - y, z1 - z),
             x, y, z, ARGB.colorFromFloat(a, r, g, b), 2.0F);
+    }
+
+    // 26.1.2 resolves item tints on the model layers instead of a global item colour registry.
+    private static final class TintProbe extends ItemStackRenderState {
+        private LayerRenderState first;
+
+        @Override
+        public LayerRenderState newLayer() {
+            var layer = super.newLayer();
+            if (first == null) first = layer;
+            return layer;
+        }
+    }
+
+    private static int itemTint(Minecraft client, BlockOption option) {
+        try {
+            var probe = new TintProbe();
+            client.getItemModelResolver().updateForTopItem(probe, ViewerIngredientResolver.stackFor(option),
+                ItemDisplayContext.NONE, client.level, client.player, 0);
+            if (probe.first == null || probe.first.tintLayers().isEmpty()) return -1;
+            return PreviewTint.itemFallback(probe.first.tintLayers().getInt(0));
+        } catch (RuntimeException unavailable) {
+            // An optional item model must not prevent the normal block model from rendering.
+            return -1;
+        }
     }
 
     private static OutlineStyle outlineStyle(ViewerState state, GridPos position,
@@ -176,14 +231,14 @@ public final class BlockModelViewportRenderer extends PictureInPictureRenderer<B
 
     /** A position matches a strip material when any valid alternative presents that same item. */
     private static boolean usesPresentationItem(net.sprocketgames.universalmultiblockviewer.model.BlockRequirement requirement,
-                                                Identifier item) {
+                                                LookupItem item) {
         return requirement.options().stream().anyMatch(option -> presentationKey(option).item().equals(item));
     }
 
     private static PresentationKey presentationKey(BlockOption option) {
         var material = option.material();
-        return new PresentationKey(material.item() == null ? option.id() : material.item(), material.kind());
+        return new PresentationKey(option.presentedItem(), material.kind());
     }
 
-    private record PresentationKey(Identifier item, net.sprocketgames.universalmultiblockviewer.model.MaterialPresentation.Kind kind) { }
+    private record PresentationKey(LookupItem item, net.sprocketgames.universalmultiblockviewer.model.MaterialPresentation.Kind kind) { }
 }

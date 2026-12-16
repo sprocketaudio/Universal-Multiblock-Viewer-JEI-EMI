@@ -9,15 +9,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.neoforged.fml.ModList;
 import net.sprocketgames.universalmultiblockviewer.UniversalMultiblockViewer;
+import net.sprocketgames.universalmultiblockviewer.model.LookupItem;
 import net.sprocketgames.universalmultiblockviewer.model.MultiblockDefinition;
 import net.sprocketgames.universalmultiblockviewer.model.MultiblockMaterials;
 import net.sprocketgames.universalmultiblockviewer.model.ResolvedAlternatives;
@@ -151,7 +152,7 @@ public final class MultiblockDefinitionReloadListener extends SimpleJsonResource
                 variant.height(), variant.depth(), cells));
         });
         return new MultiblockDefinition(definition.id(), definition.title(), definition.description(),
-            definition.useLookupItems(), definition.recipeLookupItems(), definition.defaultVariant(), variants,
+            definition.useLookups(), definition.recipeLookups(), definition.defaultVariant(), variants,
             definition.titleKey(), definition.descriptionKey(), definition.provenance());
     }
 
@@ -178,17 +179,20 @@ public final class MultiblockDefinitionReloadListener extends SimpleJsonResource
         }).map(BuiltInRegistries.BLOCK::getKey);
     }
 
+    private static void validateLookups(java.util.List<LookupItem> lookups, String shortcut) {
+        for (int i = 0; i < lookups.size(); i++) {
+            var item = lookups.get(i);
+            String path = "lookups." + shortcut + "[" + i + "]";
+            if (!BuiltInRegistries.ITEM.containsKey(item.id()) || BuiltInRegistries.ITEM.get(item.id()) == net.minecraft.world.item.Items.AIR) {
+                throw new IllegalArgumentException(path + " references missing item '" + item.id() + "'");
+            }
+            item.data().resolve(path);
+        }
+    }
+
     private static void validateResolvedReferences(MultiblockDefinition definition) {
-        for (ResourceLocation item : definition.useLookupItems()) {
-            if (!BuiltInRegistries.ITEM.containsKey(item)) {
-                throw new IllegalArgumentException("lookups.U references missing item '" + item + "'");
-            }
-        }
-        for (ResourceLocation item : definition.recipeLookupItems()) {
-            if (!BuiltInRegistries.ITEM.containsKey(item)) {
-                throw new IllegalArgumentException("lookups.R references missing item '" + item + "'");
-            }
-        }
+        validateLookups(definition.useLookups(), "U");
+        validateLookups(definition.recipeLookups(), "R");
         definition.variants().forEach((variantId, variant) -> variant.cells().forEach((position, requirement) ->
             requirement.options().forEach(option -> {
                 if (option.kind() == net.sprocketgames.universalmultiblockviewer.model.BlockOption.Kind.BLOCK
@@ -197,6 +201,11 @@ public final class MultiblockDefinitionReloadListener extends SimpleJsonResource
                 }
                 if (option.kind() == net.sprocketgames.universalmultiblockviewer.model.BlockOption.Kind.BLOCK) {
                     var block = BuiltInRegistries.BLOCK.get(option.id());
+                    String path = "variant '" + variantId + "' cell " + position + " block '" + option.id() + "'";
+                    if ((option.itemModel() || !option.data().isEmpty()) && block.asItem() == net.minecraft.world.item.Items.AIR) {
+                        throw new IllegalArgumentException(path + " has no item for component or item preview");
+                    }
+                    option.data().resolve(path);
                     String issue = stateIssue(block, option.stateProperties());
                     if (issue != null) {
                         throw new IllegalArgumentException("variant '" + variantId + "' cell " + position + " block '" + option.id() + "' " + issue);

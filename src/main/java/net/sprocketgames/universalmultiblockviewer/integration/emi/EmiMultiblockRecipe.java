@@ -48,8 +48,7 @@ public final class EmiMultiblockRecipe implements EmiRecipe {
     public List<EmiIngredient> getInputs() {
         // EMI indexes inputs for Uses. Only explicit U lookup items belong here;
         // BOM entries remain clickable in the custom strip.
-        return definition.useLookupItems().stream().map(itemId -> (EmiIngredient) EmiStack.of(
-            net.minecraft.core.registries.BuiltInRegistries.ITEM.get(itemId))).toList();
+        return definition.useLookups().stream().map(item -> (EmiIngredient) EmiStack.of(item.stack())).toList();
     }
 
     @Override
@@ -59,8 +58,7 @@ public final class EmiMultiblockRecipe implements EmiRecipe {
 
     @Override
     public List<EmiStack> getOutputs() {
-        return definition.recipeLookupItems().stream().map(itemId -> EmiStack.of(
-            net.minecraft.core.registries.BuiltInRegistries.ITEM.get(itemId))).toList();
+        return definition.recipeLookups().stream().map(item -> EmiStack.of(item.stack())).toList();
     }
 
     @Override
@@ -119,7 +117,7 @@ public final class EmiMultiblockRecipe implements EmiRecipe {
                 state.darkViewportBackground() ? "D" : "L");
             ViewerButton.drawCompact(graphics, Minecraft.getInstance().font, gridX, resetY, CONTROL_SIZE, CONTROL_SIZE, "G",
                 state.showFloorGrid() ? ViewerButton.FLOOR_GRID_DARK_GREY : 0xFF302D27);
-            if (DevInstantBuildClient.available()) ViewerButton.drawCompact(graphics, Minecraft.getInstance().font,
+            if (DevInstantBuildClient.available() && !state.hasPreviewData()) ViewerButton.drawCompact(graphics, Minecraft.getInstance().font,
                 viewportX + 3, resetY, CONTROL_SIZE, CONTROL_SIZE, "B", ViewerButton.BUILD_GREEN);
             ViewerButton.drawCompact(graphics, Minecraft.getInstance().font, resetX, resetY, CONTROL_SIZE, CONTROL_SIZE, "R");
             EmiViewportInputHandler.record(state, graphics, 0, 0, ViewerPanelLayout.CONTENT_WIDTH, ViewerPanelLayout.CONTENT_HEIGHT);

@@ -4,39 +4,39 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexSorting;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.math.Axis;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.AbstractSkullBlock;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
-import net.minecraft.util.RandomSource;
 import net.neoforged.neoforge.client.GlStateBackup;
 import net.neoforged.neoforge.client.RenderTypeHelper;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import net.sprocketgames.universalmultiblockviewer.model.BlockOption;
 import net.sprocketgames.universalmultiblockviewer.model.GridPos;
-import net.sprocketgames.universalmultiblockviewer.viewer.ViewerLayout;
+import net.sprocketgames.universalmultiblockviewer.model.LookupItem;
+import net.sprocketgames.universalmultiblockviewer.viewer.PreviewTint;
 import net.sprocketgames.universalmultiblockviewer.viewer.ViewerIngredientResolver;
+import net.sprocketgames.universalmultiblockviewer.viewer.ViewerLayout;
 import net.sprocketgames.universalmultiblockviewer.viewer.ViewerState;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
@@ -48,7 +48,7 @@ import org.joml.Vector4f;
  * geometry or the viewport background.
  */
 public final class BlockModelViewportRenderer {
-    private static final Map<BlockOption, BlockState> DISPLAY_STATES = new ConcurrentHashMap<>();
+    private static final Map<BlockOption, BlockState> DISPLAY_STATES = new java.util.WeakHashMap<>();
     private static final int FLOOR_GRID_MARGIN = 2;
     // Direct lines stay aligned with the block transform. A three-thousandths expansion keeps
     // them from being hidden by a model face at grazing camera angles.
@@ -140,11 +140,28 @@ public final class BlockModelViewportRenderer {
                 pose.mulPose(Axis.XP.rotationDegrees(32.0F + (float) state.pitch()));
                 pose.mulPose(Axis.YP.rotationDegrees(45.0F + (float) state.yaw()));
                 pose.translate(-state.variant().width() / 2.0F, -state.variant().height() / 2.0F, -state.variant().depth() / 2.0F);
+                Map<BlockState, Integer> colors = new java.util.HashMap<>();
+                Map<BlockOption, ItemStack> items = new java.util.HashMap<>();
                 for (var position : ViewerLayout.visibleCells(state)) {
                     pose.pushPose();
                     try {
                         pose.translate(position.x(), position.y(), position.z());
-                        renderBlock(minecraft, resolve(state.displayedBlock(position), position), pose, sceneBuffers);
+                        var option = state.displayedBlock(position);
+                        if (option.itemModel()) {
+                            // NONE skips GUI/fixed transforms. Centre the item's unit cube in this cell.
+                            var stack = items.computeIfAbsent(option, ViewerIngredientResolver::stackFor);
+                            pose.translate(0.5F, 0.5F, 0.5F);
+                            minecraft.getItemRenderer().renderStatic(stack, ItemDisplayContext.NONE,
+                                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, pose, sceneBuffers, minecraft.level, 0);
+                        } else {
+                            var block = resolve(option, position);
+                            Integer tint = option.tint();
+                            if (option.automaticTint()) {
+                                int fallback = colors.computeIfAbsent(block, key -> itemTint(minecraft, key));
+                                if (fallback != -1) tint = fallback;
+                            }
+                            renderBlock(minecraft, block, tint, pose, sceneBuffers);
+                        }
                     } finally {
                         pose.popPose();
                     }
@@ -431,7 +448,19 @@ public final class BlockModelViewportRenderer {
      * in a level. The viewer is deliberately level-free, so draw their baked block model directly
      * rather than applying an item transform, which changes its authored scale and origin.
      */
-    private static void renderBlock(Minecraft minecraft, BlockState blockState, PoseStack pose,
+    private static int itemTint(Minecraft client, BlockState state) {
+        if (state.getRenderShape() != RenderShape.MODEL || state.getBlock().asItem() == net.minecraft.world.item.Items.AIR) return -1;
+        int blockColor = client.getBlockColors().getColor(state, null, null, 0);
+        if (!PreviewTint.missing(blockColor)) return -1;
+        try {
+            return PreviewTint.itemFallback(client.getItemColors().getColor(new ItemStack(state.getBlock()), 0));
+        } catch (RuntimeException unavailable) {
+            // Some item colour providers need world data. Keep the original block rendering.
+            return -1;
+        }
+    }
+
+    private static void renderBlock(Minecraft minecraft, BlockState blockState, Integer tint, PoseStack pose,
                                     MultiBufferSource.BufferSource buffers) {
         if (blockState.getBlock() instanceof AbstractSkullBlock) {
             // Skulls have no baked world model: their block-entity renderer supplies the head.
@@ -449,14 +478,16 @@ public final class BlockModelViewportRenderer {
                 LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, pose, buffers, minecraft.level, 0);
             return;
         }
-        if (blockState.getRenderShape() == RenderShape.INVISIBLE && !blockState.isAir()
-            && blockState.getBlock().asItem() != net.minecraft.world.item.Items.AIR) {
+        if (tint != null || (blockState.getRenderShape() == RenderShape.INVISIBLE && !blockState.isAir()
+            && blockState.getBlock().asItem() != net.minecraft.world.item.Items.AIR)) {
+            int rgb = tint == null ? 0xFFFFFF : tint;
             var dispatcher = minecraft.getBlockRenderer();
             var model = dispatcher.getBlockModel(blockState);
             for (RenderType renderType : model.getRenderTypes(blockState, RandomSource.create(42L), ModelData.EMPTY)) {
                 dispatcher.getModelRenderer().renderModel(pose.last(),
                     buffers.getBuffer(RenderTypeHelper.getEntityRenderType(renderType, false)), blockState, model,
-                    1.0F, 1.0F, 1.0F, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
+                    ((rgb >> 16) & 255) / 255F, ((rgb >> 8) & 255) / 255F, (rgb & 255) / 255F,
+                    LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
                     ModelData.EMPTY, renderType);
             }
             return;
@@ -503,14 +534,14 @@ public final class BlockModelViewportRenderer {
 
     /** A position matches a strip material when any valid alternative presents that same item. */
     private static boolean usesPresentationItem(net.sprocketgames.universalmultiblockviewer.model.BlockRequirement requirement,
-                                                ResourceLocation item) {
+                                                LookupItem item) {
         return requirement.options().stream().anyMatch(option -> presentationKey(option).item().equals(item));
     }
 
     private static PresentationKey presentationKey(BlockOption option) {
         var material = option.material();
-        return new PresentationKey(material.item() == null ? option.id() : material.item(), material.kind());
+        return new PresentationKey(option.presentedItem(), material.kind());
     }
 
-    private record PresentationKey(ResourceLocation item, net.sprocketgames.universalmultiblockviewer.model.MaterialPresentation.Kind kind) { }
+    private record PresentationKey(LookupItem item, net.sprocketgames.universalmultiblockviewer.model.MaterialPresentation.Kind kind) { }
 }
