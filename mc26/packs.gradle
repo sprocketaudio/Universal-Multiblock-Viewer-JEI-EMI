@@ -2,12 +2,16 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 
 def targets = ['forbidden-arcanus': '2.8.0', neovitae: '1.1.54', occultism: '1.266.3']
+def guidePackProperties = new Properties()
+file('../release/guide-pack-version.properties').withInputStream { guidePackProperties.load(it) }
+def guidePackVersion = guidePackProperties.getProperty('guide_pack_version')
 targets.each { name, target ->
     def source = file("../release/resource-pack-sources/umv-$name-guides")
     def output = layout.buildDirectory.dir("guides/$name")
     def prepare = tasks.register("prepare-$name-guides") {
         inputs.dir(source)
         inputs.property('target', target)
+        inputs.property('guidePackVersion', guidePackVersion)
         outputs.dir(output)
         doLast {
             def root = output.get().asFile
@@ -15,16 +19,20 @@ targets.each { name, target ->
             root.mkdirs()
             def json = new JsonSlurper()
             def metadata = [pack: [min_format: [84, 0], max_format: [84, 0],
-                description: "Universal Multiblock Viewer guides for $name $target"]]
+                description: "Universal Multiblock Viewer guides $guidePackVersion for $name $target"]]
             new File(root, 'pack.mcmeta').setText(JsonOutput.toJson(metadata), 'UTF-8')
             fileTree(source).matching { include 'assets/**/*.json' }.each { input ->
                 // No matching ritual_layout in NeoVitae 1.1.54.
                 if (name == 'neovitae' && input.name == 'ritual_crafting.json') return
                 def guide = json.parse(input, 'UTF-8')
                 if (guide.id == 'umv_fa:hephaestus_forge') {
-                    // Tiers are properties of one registered item.
-                    guide.lookups.U = ['minecraft:smithing_table', 'forbidden_arcanus:hephaestus_forge']
-                    guide.lookups.R = ['forbidden_arcanus:hephaestus_forge']
+                    // Forbidden Arcanus registers the block-state component as a JEI subtype.
+                    def forge = 'forbidden_arcanus:hephaestus_forge'
+                    def forgeLookups = [forge] + (1..5).collect { tier ->
+                        [item: forge, components: ['minecraft:block_state': [forge_tier: tier.toString()]]]
+                    }
+                    guide.lookups.U = guide.lookups.U.findAll { !it.startsWith(forge + '_tier_') } + forgeLookups
+                    guide.lookups.R = forgeLookups
                 }
                 if (name == 'occultism') {
                     guide.variants.each { variant ->
@@ -50,7 +58,7 @@ targets.each { name, target ->
     }
     def pack = tasks.register("pack-$name-guides", Zip) {
         from(prepare)
-        archiveFileName = "umv-$name-guides-$target-mc26.1.2.zip"
+        archiveFileName = "umv-$name-guides-$target-mc26.1.2-pack${guidePackVersion}.zip"
         destinationDirectory = layout.buildDirectory.dir('resourcepacks')
     }
     assemble.dependsOn(pack)

@@ -60,6 +60,7 @@
   "lookups": {
     "U": [
       "minecraft:smithing_table",
+      "forbidden_arcanus:darkstone_pedestal",
       "forbidden_arcanus:hephaestus_forge_tier_1",
       "forbidden_arcanus:hephaestus_forge_tier_2",
       "forbidden_arcanus:hephaestus_forge_tier_3",

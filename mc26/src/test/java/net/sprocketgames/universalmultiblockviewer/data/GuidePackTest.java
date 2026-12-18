@@ -2,6 +2,7 @@ package net.sprocketgames.universalmultiblockviewer.data;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -36,6 +37,9 @@ class GuidePackTest {
                     var guide = MultiblockDefinitionParser.parse(id, json);
                     assertFalse(json.toString().contains("occultism:chalk_glyph_gold"), path);
                     assertFalse(json.toString().contains("forbidden_arcanus:hephaestus_forge_tier_"), path);
+                    if (id.toString().equals("umv_fa:hephaestus_forge")) {
+                        checkForgeLookups(json.getAsJsonObject("lookups"));
+                    }
                     for (var variant : guide.variants().values()) {
                         var materials = Stream.concat(MultiblockMaterials.forVariant(variant).stream(),
                             MultiblockMaterials.optionalForVariant(variant).stream());
@@ -45,5 +49,27 @@ class GuidePackTest {
             }
         }
         assertEquals(expected, ids.size());
+    }
+
+    private static void checkForgeLookups(JsonObject lookups) {
+        String forge = "forbidden_arcanus:hephaestus_forge";
+        for (String shortcut : new String[]{"U", "R"}) {
+            var items = lookups.getAsJsonArray(shortcut);
+            var tiers = new HashSet<String>();
+            boolean plain = false;
+            for (var item : items) {
+                if (item.isJsonPrimitive()) {
+                    plain |= forge.equals(item.getAsString());
+                } else {
+                    var stack = item.getAsJsonObject();
+                    assertEquals(forge, stack.get("item").getAsString());
+                    var tier = stack.getAsJsonObject("components").getAsJsonObject("minecraft:block_state").get("forge_tier");
+                    assertTrue(tier.getAsJsonPrimitive().isString());
+                    assertTrue(tiers.add(tier.getAsString()));
+                }
+            }
+            assertTrue(plain, shortcut + " needs the unconfigured forge");
+            assertEquals(java.util.Set.of("1", "2", "3", "4", "5"), tiers, shortcut);
+        }
     }
 }

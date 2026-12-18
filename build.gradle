@@ -7,6 +7,28 @@ plugins {
 version = mod_version
 group = mod_group_id
 
+// Rebuild the 1.21.1 companion packs directly from their authored sources.
+def guidePackProperties = new Properties()
+file('release/guide-pack-version.properties').withInputStream { guidePackProperties.load(it) }
+def guidePackVersion = guidePackProperties.getProperty('guide_pack_version')
+def guidePackVersions = ['forbidden-arcanus': '2.6.1', neovitae: '1.1.29', occultism: '1.224.4']
+def guidePackTasks = guidePackVersions.collect { name, target ->
+    tasks.register("pack-${name}-guides", Zip) {
+        from("release/resource-pack-sources/umv-${name}-guides")
+        include 'pack.mcmeta', 'assets/**/*.json'
+        inputs.property('guidePackVersion', guidePackVersion)
+        filesMatching('pack.mcmeta') {
+            filter { line -> line.replace('Universal Multiblock Viewer guides for ', "Universal Multiblock Viewer guides $guidePackVersion for ") }
+        }
+        archiveFileName = "umv-${name}-guides-${target}-mc1.21.1-pack${guidePackVersion}.zip"
+        destinationDirectory = layout.buildDirectory.dir('resourcepacks')
+    }
+}
+tasks.register('guidePacks') {
+    group = 'build'
+    dependsOn guidePackTasks
+}
+
 base {
     archivesName = mod_id
 }
